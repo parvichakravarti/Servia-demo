@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: servia-api
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+server:
+  port: ${PORT:8080}
+
+# Add JWT, OTP, FCM, payment and storage configuration via environment variables.
+# Never commit real secrets.

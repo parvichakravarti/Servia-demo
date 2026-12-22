@@ -1,0 +1,44 @@
+erDiagram
+    USERS ||--o{ USER_ROLES : has
+    ROLES ||--o{ USER_ROLES : assigned_to
+    USERS ||--o| CUSTOMERS : profile
+    USERS ||--o| PROVIDERS : profile
+    USERS ||--o{ ADDRESSES : owns
+    USERS ||--o| WALLETS_DEMO : owns
+    WALLETS_DEMO ||--o{ WALLET_TRANSACTIONS_DEMO : records
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ SUPPORT_TICKETS : raises
+    SUPPORT_TICKETS ||--o{ SUPPORT_MESSAGES : contains
+
+    PROVIDERS ||--o{ PROVIDER_KYC : submits
+    PROVIDERS ||--o{ PROVIDER_SKILLS : has
+    PROVIDERS ||--o{ PROVIDER_AVAILABILITY : defines
+    PROVIDERS ||--o{ PROVIDER_ATTENDANCE : logs
+    PROVIDERS ||--o{ PROVIDER_EARNINGS_DEMO : earns
+    PROVIDERS ||--o{ PROVIDER_PAYOUTS_DEMO : requests
+
+    SERVICE_CATEGORIES ||--o{ SERVICES : groups
+    SERVICE_CATEGORIES ||--o{ AMC_PLANS : covers
+    CUSTOMERS ||--o{ AMC_SUBSCRIPTIONS : subscribes
+    AMC_PLANS ||--o{ AMC_SUBSCRIPTIONS : instantiated_as
+
+    CUSTOMERS ||--o{ BOOKINGS : creates
+    PROVIDERS ||--o{ BOOKINGS : fulfills
+    SERVICES ||--o{ BOOKINGS : booked_for
+    ADDRESSES ||--o{ BOOKINGS : located_at
+
+    BOOKINGS ||--o{ BOOKING_STATUS_HISTORY : tracks
+    BOOKINGS ||--o{ BOOKING_ASSIGNMENTS : dispatches
+    BOOKINGS ||--o| BOOKING_OTP : secures_start
+    BOOKINGS ||--o{ BOOKING_PHOTOS : captures
+    BOOKINGS ||--o| REVIEWS : rated_by
+    BOOKINGS ||--o{ DEMO_PAYMENTS : paid_via
+    DEMO_PAYMENTS ||--o{ DEMO_REFUNDS : refunded_by
+    BOOKINGS ||--o| DEMO_INVOICES : billed_in
+    BOOKINGS ||--o| CHAT_CONVERSATIONS : discusses
+    CHAT_CONVERSATIONS ||--o{ CHAT_MESSAGES : sends
+
+    CUSTOMERS ||--o| LOYALTY_POINTS : accrues
+    CUSTOMERS ||--o{ REFERRALS_DEMO : invites
+    COUPONS ||--o{ COUPON_USAGE : applied_in
+    BOOKINGS ||--o{ COUPON_USAGE : discounts

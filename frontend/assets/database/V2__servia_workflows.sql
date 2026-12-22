@@ -1,0 +1,24 @@
+-- Additive migration: preserves the original users/bookings/address/favourites tables.
+CREATE TABLE IF NOT EXISTS provider_profiles(user_id INTEGER PRIMARY KEY, display_name TEXT NOT NULL, phone TEXT NOT NULL, experience_years INTEGER NOT NULL DEFAULT 0, bio TEXT, service_area TEXT, verification_status TEXT NOT NULL DEFAULT 'PENDING', is_available INTEGER NOT NULL DEFAULT 0, rating REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS provider_skills(id TEXT PRIMARY KEY, provider_user_id INTEGER NOT NULL, category TEXT NOT NULL, service_name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS provider_documents(id TEXT PRIMARY KEY, provider_user_id INTEGER NOT NULL, document_type TEXT NOT NULL, local_path TEXT NOT NULL, review_status TEXT NOT NULL DEFAULT 'PENDING', review_note TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS booking_status_history(id TEXT PRIMARY KEY, booking_id TEXT NOT NULL, status TEXT NOT NULL, note TEXT, actor_role TEXT NOT NULL DEFAULT 'system', created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS booking_assignments(id TEXT PRIMARY KEY, booking_id TEXT NOT NULL, provider_user_id INTEGER NOT NULL, assignment_status TEXT NOT NULL DEFAULT 'OFFERED', rejection_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS demo_payments(id TEXT PRIMARY KEY, booking_id TEXT, amount REAL NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL, reference TEXT NOT NULL, created_at TEXT NOT NULL, note TEXT);
+CREATE TABLE IF NOT EXISTS demo_refunds(id TEXT PRIMARY KEY, payment_id TEXT NOT NULL, amount REAL NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDING', admin_note TEXT, created_at TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, booking_id TEXT NOT NULL UNIQUE, customer_user_id INTEGER, provider_user_id INTEGER, rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5), comment TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS support_tickets(id TEXT PRIMARY KEY, user_id INTEGER, booking_id TEXT, subject TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'NORMAL', status TEXT NOT NULL DEFAULT 'OPEN', created_at TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS support_messages(id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL, sender_role TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chat_conversations(id TEXT PRIMARY KEY, booking_id TEXT, customer_user_id INTEGER, provider_user_id INTEGER, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS chat_messages(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, sender_user_id INTEGER, sender_role TEXT NOT NULL, message TEXT NOT NULL, is_read INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS coupons(code TEXT PRIMARY KEY, discount_type TEXT NOT NULL, discount_value REAL NOT NULL, min_order REAL NOT NULL DEFAULT 0, max_discount REAL, starts_at TEXT, expires_at TEXT, usage_limit INTEGER, used_count INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS coupon_usage(id TEXT PRIMARY KEY, code TEXT NOT NULL, user_id INTEGER, booking_id TEXT, discount_amount REAL NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notifications(id TEXT PRIMARY KEY, user_id INTEGER, title TEXT NOT NULL, body TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'GENERAL', is_read INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_logs(id TEXT PRIMARY KEY, actor_user_id INTEGER, action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT, details TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS service_catalog(id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', price REAL NOT NULL, duration_minutes INTEGER NOT NULL DEFAULT 60, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_booking_status ON bookings(status);
+CREATE INDEX IF NOT EXISTS idx_booking_created ON bookings(created_at);
+CREATE INDEX IF NOT EXISTS idx_payment_booking ON demo_payments(booking_id);
+CREATE INDEX IF NOT EXISTS idx_ticket_user_status ON support_tickets(user_id,status);
+CREATE INDEX IF NOT EXISTS idx_chat_conversation_created ON chat_messages(conversation_id,created_at);

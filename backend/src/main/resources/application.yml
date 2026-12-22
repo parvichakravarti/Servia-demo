@@ -1,0 +1,54 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: servia-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:h2:mem:servia;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    username: ${DATABASE_USERNAME:sa}
+    password: ${DATABASE_PASSWORD:}
+    driver-class-name: ${DATABASE_DRIVER:org.h2.Driver}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  h2:
+    console:
+      enabled: ${H2_CONSOLE_ENABLED:true}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 15MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+servia:
+  jwt:
+    # Override JWT_SECRET via environment variable in all non-local environments (min 32 chars)
+    secret: ${JWT_SECRET:servia-local-dev-jwt-secret-key-change-before-production-2026}
+    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:86400000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  demo:
+    seed-enabled: ${SERVIA_DEMO_SEED:true}
+    mode-banner: DEMO / TEST MODE - NO REAL PAYMENTS OR LIVE DISPATCH
+  storage:
+    local-dir: ${SERVIA_STORAGE_DIR:./servia-uploads}
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:*}
