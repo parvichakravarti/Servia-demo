@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Used for optional backend sync and runtime Google Fonts; the app works offline without it. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="servia"
+        android:label="Servia"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

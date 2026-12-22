@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/database/local/servia_database.dart';
 import '../../../../core/models/booking.dart';
 import '../../../../core/providers/data_providers.dart';
 import '../../../../core/providers/session_provider.dart';
 import '../../../../core/theme/servia_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/pdf_service.dart';
+import '../../../../core/widgets/growth_sheets.dart';
 import '../../../../core/widgets/servia_ui.dart';
 import '../../../../core/widgets/shared_sheets.dart';
 part 'customer_sheets_part.dart';
+part 'customer_growth_part.dart';
 
 const _slots = [
   '09:00 AM - 10:00 AM',
@@ -584,14 +587,14 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
                           Container(
                             padding: const EdgeInsets.all(9),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFE7D8),
+                              color: ServiaTheme.orangeSoftTint,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
                               categoryIconFor(
                                 '${c['icon']} ${c['name']}',
                               ),
-                              color: const Color(0xFFB5451B),
+                              color: ServiaTheme.teal,
                               size: 22,
                             ),
                           ),
@@ -762,10 +765,10 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
           Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFE7D8),
+              color: ServiaTheme.orangeSoftTint,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: const Color(0xFFB5451B), size: 20),
+            child: Icon(icon, color: ServiaTheme.teal, size: 20),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -821,13 +824,13 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFE7D8),
+                  color: ServiaTheme.orangeSoftTint,
                   borderRadius: BorderRadius.circular(13),
                 ),
                 child: Icon(
                   categoryIconFor(
                       '${s['category_name']} ${s['category_icon'] ?? ''}'),
-                  color: const Color(0xFFB5451B),
+                  color: ServiaTheme.teal,
                 ),
               ),
               const SizedBox(width: 10),
@@ -971,13 +974,13 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
                   Container(
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFE7D8),
+                      color: ServiaTheme.orangeSoftTint,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(
                       categoryIconFor(
                           '${s['category_name']} ${s['category_icon'] ?? ''}'),
-                      color: const Color(0xFFB5451B),
+                      color: ServiaTheme.teal,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1313,9 +1316,19 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
   Future<Map<String, Object?>> _loadBookingsData() async {
     final db = ref.read(dbProvider);
     final uid = ref.read(sessionProvider).userId!;
+    // Materialise any recurring/AMC visits that are due so they show up as
+    // real bookings automatically when the customer opens My bookings.
+    await db.generateDueRecurringBookings(customerUserId: uid);
     final bookings = await db.getBookings(customerUserId: uid);
     final reviews = await db.getReviews(customerUserId: uid);
-    return {'bookings': bookings, 'reviews': reviews};
+    final quotes = await db.getQuotesForCustomer(uid);
+    final disputes = await db.getDisputes(customerUserId: uid);
+    return {
+      'bookings': bookings,
+      'reviews': reviews,
+      'quotes': quotes,
+      'disputes': disputes,
+    };
   }
 
   Widget _bookingsPage() {
@@ -1330,6 +1343,14 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
             (data['reviews'] as List?)?.cast<Map<String, Object?>>() ??
                 const <Map<String, Object?>>[];
         final reviewedIds = reviews.map((r) => '${r['booking_id']}').toSet();
+        final quotes =
+            (data['quotes'] as List?)?.cast<Map<String, Object?>>() ??
+                const <Map<String, Object?>>[];
+        final disputes =
+            (data['disputes'] as List?)?.cast<Map<String, Object?>>() ??
+                const <Map<String, Object?>>[];
+        final pendingQuotes =
+            quotes.where((x) => '${x['status']}' == 'PENDING').toList();
         final q = _bookingQuery.trim().toLowerCase();
         final filtered = bookings.where((b) {
           final status = '${b['status']}';
@@ -1417,6 +1438,17 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
                 ),
               ),
               const SizedBox(height: 14),
+              if (pendingQuotes.isNotEmpty) ...[
+                InfoBanner(
+                  icon: Icons.request_quote_outlined,
+                  title:
+                      '${pendingQuotes.length} quote${pendingQuotes.length == 1 ? '' : 's'} waiting for your approval',
+                  message:
+                      'Open the booking below and tap Quotes to review extra work or parts before the provider proceeds.',
+                  color: ServiaTheme.coralDeep,
+                ),
+                const SizedBox(height: 12),
+              ],
               if (snap.connectionState == ConnectionState.waiting)
                 const Padding(
                   padding: EdgeInsets.all(30),
@@ -1439,10 +1471,25 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
                 )
               else
                 ...filtered.map(
-                  (b) => _bookingCard(
-                    b,
-                    reviewed: reviewedIds.contains('${b['id']}'),
-                  ),
+                  (b) {
+                    final bookingId = '${b['id']}';
+                    final bookingQuotes = quotes
+                        .where((x) => '${x['booking_id']}' == bookingId)
+                        .toList();
+                    Map<String, Object?>? dispute;
+                    for (final d in disputes) {
+                      if ('${d['booking_id']}' == bookingId) {
+                        dispute = d;
+                        break;
+                      }
+                    }
+                    return _bookingCard(
+                      b,
+                      reviewed: reviewedIds.contains(bookingId),
+                      quotes: bookingQuotes,
+                      dispute: dispute,
+                    );
+                  },
                 ),
             ],
           ),
@@ -1451,10 +1498,17 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
     );
   }
 
-  Widget _bookingCard(Map<String, Object?> b, {required bool reviewed}) {
+  Widget _bookingCard(
+    Map<String, Object?> b, {
+    required bool reviewed,
+    List<Map<String, Object?>> quotes = const [],
+    Map<String, Object?>? dispute,
+  }) {
     final status = '${b['status']}';
     final active = !['COMPLETED', 'CANCELLED', 'REJECTED'].contains(status);
     final hasProvider = (b['provider_user_id'] as num?) != null;
+    final pendingQuoteCount =
+        quotes.where((x) => '${x['status']}' == 'PENDING').length;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SoftCard(
@@ -1570,6 +1624,51 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
                     onPressed: () => _rescheduleBooking(b),
                     icon: const Icon(Icons.edit_calendar_outlined, size: 16),
                     label: const Text('Reschedule'),
+                  ),
+                if (hasProvider && status != 'CANCELLED')
+                  OutlinedButton.icon(
+                    onPressed: () => showBookingQuotesSheet(
+                      context,
+                      ref,
+                      booking: b,
+                      asProvider: false,
+                      onChanged: () => setState(() {}),
+                    ),
+                    icon: const Icon(Icons.request_quote_outlined, size: 16),
+                    label: Text(
+                      pendingQuoteCount > 0
+                          ? 'Quotes ($pendingQuoteCount pending)'
+                          : 'Quotes',
+                    ),
+                  ),
+                if (dispute != null)
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await showDisputeRoomSheet(
+                        context,
+                        ref,
+                        disputeId: '${dispute['id']}',
+                        role: 'customer',
+                        onChanged: () => setState(() {}),
+                      );
+                      if (mounted) setState(() {});
+                    },
+                    icon: const Icon(Icons.gavel_rounded, size: 16),
+                    label: const Text('View dispute'),
+                  )
+                else if (status == 'COMPLETED')
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await showRaiseDisputeSheet(
+                        context,
+                        ref,
+                        booking: b,
+                        onChanged: () => setState(() {}),
+                      );
+                      if (mounted) setState(() {});
+                    },
+                    icon: const Icon(Icons.report_problem_outlined, size: 16),
+                    label: const Text('Raise dispute'),
                   ),
                 if (status == 'COMPLETED')
                   OutlinedButton.icon(
@@ -2216,6 +2315,8 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
     final referrals = await db.getReferrals(uid);
     final bookings = await db.getBookings(customerUserId: uid);
     final favorites = await db.getFavorites(uid);
+    final plans = await db.getRecurringPlans(uid);
+    final disputes = await db.getDisputes(customerUserId: uid);
     return {
       'memberships': membership,
       'amc': amc,
@@ -2223,6 +2324,8 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
       'referrals': referrals,
       'bookings': bookings.length,
       'favorites': favorites.length,
+      'plans': plans,
+      'disputes': disputes,
     };
   }
 
@@ -2242,6 +2345,17 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
           final activeMembership =
               memberships.where((m) => '${m['status']}' == 'ACTIVE').toList();
           final points = (data['points'] as num?)?.toInt() ?? 0;
+          final plans =
+              (data['plans'] as List?)?.cast<Map<String, Object?>>() ??
+                  const <Map<String, Object?>>[];
+          final activePlans =
+              plans.where((p) => '${p['status']}' == 'ACTIVE').length;
+          final disputes =
+              (data['disputes'] as List?)?.cast<Map<String, Object?>>() ??
+                  const <Map<String, Object?>>[];
+          final openDisputes = disputes
+              .where((d) => ['OPEN', 'UNDER_REVIEW'].contains('${d['status']}'))
+              .length;
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
@@ -2383,6 +2497,21 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
                 _showMembership,
               ),
               _profileAction(
+                Icons.event_repeat_rounded,
+                'Recurring bookings',
+                plans.isEmpty
+                    ? 'Set up weekly or monthly visits and AMC schedules'
+                    : '$activePlans active plan(s) • ${plans.length} total',
+                () async {
+                  await showRecurringPlansSheet(
+                    context,
+                    uid: session.userId!,
+                    onChanged: () => setState(() {}),
+                  );
+                  if (mounted) setState(() {});
+                },
+              ),
+              _profileAction(
                 Icons.favorite_border_rounded,
                 'Favourites',
                 '${data['favorites'] ?? 0} saved services',
@@ -2405,6 +2534,28 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
                 'Notifications',
                 'Booking updates, chats and alerts',
                 () => showNotificationsSheet(context, ref),
+              ),
+              _profileAction(
+                Icons.notifications_active_outlined,
+                'Notification preferences',
+                'Choose which alerts appear in your inbox',
+                () => showNotificationPreferencesSheet(context, ref),
+              ),
+              _profileAction(
+                Icons.gavel_rounded,
+                'Dispute centre',
+                disputes.isEmpty
+                    ? 'Raise and track disputes on your bookings'
+                    : '${disputes.length} dispute(s) • $openDisputes open',
+                () async {
+                  await showDisputeListSheet(
+                    context,
+                    ref,
+                    role: 'customer',
+                    onChanged: () => setState(() {}),
+                  );
+                  if (mounted) setState(() {});
+                },
               ),
               _profileAction(
                 Icons.support_agent_rounded,
@@ -2463,10 +2614,10 @@ class _CustomerPortalState extends ConsumerState<CustomerPortal> {
             Container(
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFE7D8),
+                color: ServiaTheme.orangeSoftTint,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: const Color(0xFFB5451B), size: 19),
+              child: Icon(icon, color: ServiaTheme.teal, size: 19),
             ),
             const SizedBox(width: 12),
             Expanded(

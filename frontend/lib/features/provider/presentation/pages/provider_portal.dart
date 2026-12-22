@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/database/local/servia_database.dart';
 import '../../../../core/providers/data_providers.dart';
 import '../../../../core/providers/session_provider.dart';
 import '../../../../core/theme/servia_theme.dart';
+import '../../../../core/utils/export_helper.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/pdf_service.dart';
+import '../../../../core/widgets/growth_sheets.dart';
 import '../../../../core/widgets/servia_ui.dart';
 import '../../../../core/widgets/shared_sheets.dart';
 part 'provider_widgets_part.dart';
+part 'provider_growth_part.dart';
 
 const _providerDestinations = [
   PortalDestination('Dashboard', Icons.dashboard_rounded),
@@ -626,12 +630,12 @@ class _ProviderPortalState extends ConsumerState<ProviderPortal> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFE7D8),
+                    color: ServiaTheme.orangeSoftTint,
                     borderRadius: BorderRadius.circular(11),
                   ),
                   child: Icon(
                     categoryIconFor('${b['category_name'] ?? ''}'),
-                    color: const Color(0xFFB5451B),
+                    color: ServiaTheme.teal,
                     size: 19,
                   ),
                 ),
@@ -760,6 +764,17 @@ class _ProviderPortalState extends ConsumerState<ProviderPortal> {
                     label: const Text('Complete job'),
                   ),
                 if (active) ...[
+                  OutlinedButton.icon(
+                    onPressed: () => showBookingQuotesSheet(
+                      context,
+                      ref,
+                      booking: b,
+                      asProvider: true,
+                      onChanged: () => setState(() {}),
+                    ),
+                    icon: const Icon(Icons.request_quote_outlined, size: 16),
+                    label: const Text('Quote'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: () => showChatSheet(
                       context,
@@ -1129,7 +1144,8 @@ class _ProviderPortalState extends ConsumerState<ProviderPortal> {
   // -------------------------------------------------------------------------
 
   Widget _earningsPage() {
-    final uid = ref.watch(sessionProvider).userId!;
+    final session = ref.watch(sessionProvider);
+    final uid = session.userId!;
     final db = ref.read(dbProvider);
     return RefreshIndicator(
       onRefresh: _refreshAll,
@@ -1319,6 +1335,11 @@ class _ProviderPortalState extends ConsumerState<ProviderPortal> {
                     ),
                   ),
                 ),
+              const SizedBox(height: 18),
+              _ProviderPayoutSection(
+                uid: uid,
+                providerName: session.name,
+              ),
             ],
           );
         },
@@ -1538,6 +1559,12 @@ class _ProviderPortalState extends ConsumerState<ProviderPortal> {
                 () => showNotificationsSheet(context, ref),
               ),
               _profileAction(
+                Icons.notifications_active_outlined,
+                'Notification preferences',
+                'Choose which alerts appear in your inbox',
+                () => showNotificationPreferencesSheet(context, ref),
+              ),
+              _profileAction(
                 Icons.support_agent_rounded,
                 'Help & support tickets',
                 'Raise an issue and chat with the Servia team',
@@ -1546,6 +1573,12 @@ class _ProviderPortalState extends ConsumerState<ProviderPortal> {
                   role: 'provider',
                   userId: session.userId,
                 ),
+              ),
+              _profileAction(
+                Icons.gavel_rounded,
+                'Disputes',
+                'Customer disputes on your jobs and support replies',
+                () => showDisputeListSheet(context, ref, role: 'provider'),
               ),
               const SizedBox(height: 12),
               const SectionHeader(
@@ -1634,10 +1667,10 @@ class _ProviderPortalState extends ConsumerState<ProviderPortal> {
             Container(
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFE7D8),
+                color: ServiaTheme.orangeSoftTint,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: const Color(0xFFB5451B), size: 19),
+              child: Icon(icon, color: ServiaTheme.teal, size: 19),
             ),
             const SizedBox(width: 12),
             Expanded(

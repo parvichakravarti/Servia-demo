@@ -7,7 +7,9 @@ plugins {
 android {
     namespace = "com.example.servia"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // No Android plugin in this app ships native (C/C++) code, so the NDK is
+    // not required to build the APK. Re-add `ndkVersion = flutter.ndkVersion`
+    // if a native plugin is added later.
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
