@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 permissions:
@@ -13,7 +16,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: github-pages
   cancel-in-progress: true
 
 jobs:
@@ -22,8 +25,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout latest main code
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -31,15 +36,29 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Verify Flutter project
+        working-directory: frontend
+        run: |
+          test -f pubspec.yaml
+          test -f lib/main.dart
+          echo "Building Servia Flutter application"
+
       - name: Install dependencies
         working-directory: frontend
         run: flutter pub get
 
-      - name: Build Flutter Web
+      - name: Build latest Flutter Web
         working-directory: frontend
         run: flutter build web --release --base-href "/Servia-demo/"
 
-      - name: Upload Pages Artifact
+      - name: Verify generated website
+        run: |
+          test -f frontend/build/web/index.html
+          test -f frontend/build/web/main.dart.js
+          test -f frontend/build/web/flutter_bootstrap.js
+          echo "Flutter web build completed successfully"
+
+      - name: Upload website artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/build/web
@@ -54,6 +73,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Deploy
+      - name: Deploy latest website
         id: deployment
         uses: actions/deploy-pages@v4
