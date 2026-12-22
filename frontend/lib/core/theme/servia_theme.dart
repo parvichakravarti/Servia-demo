@@ -1,14 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+/// Servia brand palette, derived from the Servia "S" logo:
+/// teal/green for trust and calm, coral for energy and warmth, and a soft
+/// mint-cream canvas for a clean, airy feel.
+///
+/// The legacy member names ([orange], [orangeSoft], [deep]) are kept as
+/// aliases so every existing call site automatically picks up the new brand
+/// colours without a risky rename sweep.
 class ServiaTheme {
-  static const orange = Color(0xFFE85D24);
-  static const orangeSoft = Color(0xFFFF9A62);
-  static const deep = Color(0xFF7C2D12);
-  static const ink = Color(0xFF202333);
-  static const muted = Color(0xFF737789);
-  static const canvas = Color(0xFFFFF8F4);
-  static const border = Color(0xFFF1E7E1);
+  // Brand primitives.
+  static const teal = Color(0xFF12836B);
+  static const tealSoft = Color(0xFF56BFA0);
+  static const tealDeep = Color(0xFF0B4F43);
+  static const coral = Color(0xFFFF6F61);
+  static const coralSoft = Color(0xFFFFB4A8);
+  static const coralDeep = Color(0xFFC2412F);
+
+  // Legacy aliases (now mapped to the teal/coral brand palette).
+  static const orange = teal;
+  static const orangeSoft = tealSoft;
+  static const deep = tealDeep;
+
+  // Tints used for icon chips, selected tiles and illustrations.
+  static const orangeSoftTint = Color(0xFFE1F4EE);
+  static const orangeMist = Color(0xFFF0FAF6);
+  static const coralTint = Color(0xFFFFE8E4);
+
+  // Neutrals.
+  static const ink = Color(0xFF152C27);
+  static const muted = Color(0xFF5F7772);
+  static const canvas = Color(0xFFF5FAF8);
+  static const border = Color(0xFFDCEBE5);
+
+  // Semantic.
   static const success = Color(0xFF15803D);
   static const danger = Color(0xFFDC2626);
   static const info = Color(0xFF2563EB);
@@ -30,20 +55,23 @@ class ServiaTheme {
   static ThemeData get light {
     final base = ThemeData(useMaterial3: true, brightness: Brightness.light);
     final scheme = ColorScheme.fromSeed(
-      seedColor: orange,
+      seedColor: teal,
       brightness: Brightness.light,
     ).copyWith(
-      primary: orange,
+      primary: teal,
       onPrimary: Colors.white,
-      secondary: deep,
+      secondary: coral,
       onSecondary: Colors.white,
+      tertiary: tealDeep,
+      onTertiary: Colors.white,
       surface: Colors.white,
       onSurface: ink,
+      onSurfaceVariant: muted,
       error: danger,
       surfaceContainerLowest: Colors.white,
-      surfaceContainerLow: const Color(0xFFFFFBF8),
-      surfaceContainer: const Color(0xFFFFF4EE),
-      surfaceContainerHigh: const Color(0xFFFFEFE6),
+      surfaceContainerLow: const Color(0xFFF7FCFA),
+      surfaceContainer: const Color(0xFFEDF7F3),
+      surfaceContainerHigh: const Color(0xFFE1F2EC),
       outlineVariant: border,
     );
     return base.copyWith(
@@ -68,7 +96,7 @@ class ServiaTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFFFFF6F1),
+        fillColor: const Color(0xFFF3FAF7),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
@@ -79,11 +107,11 @@ class ServiaTheme {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFF3E4DC)),
+          borderSide: const BorderSide(color: Color(0xFFDDEDE7)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: orange, width: 1.5),
+          borderSide: const BorderSide(color: teal, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -97,7 +125,7 @@ class ServiaTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: orange,
+          backgroundColor: teal,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -109,8 +137,8 @@ class ServiaTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: deep,
-          side: const BorderSide(color: Color(0xFFEAD8CE)),
+          foregroundColor: tealDeep,
+          side: const BorderSide(color: Color(0xFFCDE4DC)),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -120,14 +148,14 @@ class ServiaTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: orange,
+          foregroundColor: teal,
           textStyle: const TextStyle(fontWeight: FontWeight.w800),
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        side: const BorderSide(color: Color(0xFFEAD8CE)),
-        selectedColor: const Color(0xFFFFE4D4),
+        side: const BorderSide(color: Color(0xFFCDE4DC)),
+        selectedColor: const Color(0xFFD6F1E7),
         backgroundColor: Colors.white,
         labelStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
@@ -139,25 +167,29 @@ class ServiaTheme {
   }
 
   static ThemeData get dark {
-    const darkSurface = Color(0xFF1C1B22);
-    const darkCanvas = Color(0xFF121117);
-    const darkBorder = Color(0xFF2E2C38);
+    const darkSurface = Color(0xFF12221F);
+    const darkCanvas = Color(0xFF0B1614);
+    const darkBorder = Color(0xFF25423B);
+    const darkText = Color(0xFFE8F4F0);
     final base = ThemeData(useMaterial3: true, brightness: Brightness.dark);
     final scheme = ColorScheme.fromSeed(
-      seedColor: orange,
+      seedColor: teal,
       brightness: Brightness.dark,
     ).copyWith(
-      primary: const Color(0xFFFF8A52),
-      onPrimary: const Color(0xFF2B1004),
-      secondary: orangeSoft,
-      onSecondary: const Color(0xFF2B1004),
+      primary: const Color(0xFF4FCDAB),
+      onPrimary: const Color(0xFF053A2E),
+      secondary: const Color(0xFFFF9C91),
+      onSecondary: const Color(0xFF4A0F0A),
+      tertiary: coralSoft,
+      onTertiary: const Color(0xFF4A0F0A),
       surface: darkSurface,
-      onSurface: const Color(0xFFF5EFEA),
+      onSurface: darkText,
+      onSurfaceVariant: const Color(0xFF9BB8B1),
       error: const Color(0xFFF87171),
-      surfaceContainerLowest: const Color(0xFF15141A),
-      surfaceContainerLow: const Color(0xFF19181F),
-      surfaceContainer: const Color(0xFF23212B),
-      surfaceContainerHigh: const Color(0xFF2B2935),
+      surfaceContainerLowest: const Color(0xFF0E1B18),
+      surfaceContainerLow: const Color(0xFF10201C),
+      surfaceContainer: const Color(0xFF19302B),
+      surfaceContainerHigh: const Color(0xFF213C36),
       outlineVariant: darkBorder,
     );
     return base.copyWith(
@@ -165,8 +197,8 @@ class ServiaTheme {
       scaffoldBackgroundColor: darkCanvas,
       pageTransitionsTheme: _pageTransitions,
       textTheme: GoogleFonts.manropeTextTheme(base.textTheme).apply(
-        bodyColor: const Color(0xFFF5EFEA),
-        displayColor: const Color(0xFFF5EFEA),
+        bodyColor: darkText,
+        displayColor: darkText,
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: darkCanvas,
@@ -184,7 +216,7 @@ class ServiaTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF24222D),
+        fillColor: const Color(0xFF17302A),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
@@ -224,7 +256,7 @@ class ServiaTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFFF5EFEA),
+          foregroundColor: darkText,
           side: const BorderSide(color: darkBorder),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
@@ -242,7 +274,7 @@ class ServiaTheme {
       chipTheme: base.chipTheme.copyWith(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         side: const BorderSide(color: darkBorder),
-        selectedColor: const Color(0xFF3A2A22),
+        selectedColor: const Color(0xFF1F4A3F),
         backgroundColor: darkSurface,
         labelStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),

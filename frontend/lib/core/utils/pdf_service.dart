@@ -68,6 +68,116 @@ class PdfService {
     return doc;
   }
 
+  /// Provider payout statement (earnings + withdrawals + balances).
+  static Future<pw.Document> payoutStatement(
+      Map<String, Object?> statement, String providerName,
+      {String? from, String? to}) async {
+    final earnings = (statement['earnings'] as List? ?? const [])
+        .cast<Map<String, Object?>>();
+    final payouts = (statement['payouts'] as List? ?? const [])
+        .cast<Map<String, Object?>>();
+    String money(Object? v) =>
+        'Rs ${((v as num?)?.toDouble() ?? 0).toStringAsFixed(2)}';
+    final doc = pw.Document();
+    doc.addPage(pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        build: (ctx) => [
+              pw.Header(
+                  level: 0,
+                  child: pw.Text('Servia - Provider Payout Statement (DEMO)',
+                      style: pw.TextStyle(
+                          fontSize: 18, fontWeight: pw.FontWeight.bold))),
+              pw.Text('Provider: $providerName'),
+              pw.Text('Generated: ${DateTime.now()}'),
+              if (from != null || to != null)
+                pw.Text('Period: ${from ?? 'start'} to ${to ?? 'today'}'),
+              pw.SizedBox(height: 8),
+              pw.TableHelper.fromTextArray(headers: [
+                'Gross earned',
+                'Platform commission (15%)',
+                'Net earned',
+                'Available balance',
+                'Pending payouts',
+                'Paid out'
+              ], data: [
+                [
+                  money(statement['gross']),
+                  money(statement['commission']),
+                  money(statement['net']),
+                  money(statement['available']),
+                  money(statement['pending']),
+                  money(statement['paid']),
+                ]
+              ]),
+              pw.SizedBox(height: 10),
+              pw.Text('Earnings',
+                  style: pw.TextStyle(
+                      fontSize: 13, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 4),
+              pw.TableHelper.fromTextArray(
+                  headers: [
+                    'Date',
+                    'Booking',
+                    'Service',
+                    'Gross',
+                    'Commission',
+                    'Net',
+                    'Status'
+                  ],
+                  data: earnings.isEmpty
+                      ? [
+                          ['-', '-', 'No earnings', '-', '-', '-', '-']
+                        ]
+                      : earnings
+                          .map((e) => [
+                                '${e['created_at'] ?? ''}'.split('T').first,
+                                '${e['booking_number'] ?? e['booking_id'] ?? '-'}',
+                                '${e['service_name'] ?? '-'}',
+                                money(e['amount']),
+                                money(e['commission_amount']),
+                                money(e['net_amount']),
+                                '${e['status'] ?? 'EARNED'}',
+                              ])
+                          .toList()),
+              pw.SizedBox(height: 10),
+              pw.Text('Payout requests',
+                  style: pw.TextStyle(
+                      fontSize: 13, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 4),
+              pw.TableHelper.fromTextArray(
+                  headers: [
+                    'Requested',
+                    'Amount',
+                    'Status',
+                    'Reference',
+                    'Paid at',
+                    'Note'
+                  ],
+                  data: payouts.isEmpty
+                      ? [
+                          ['-', '-', 'No payout requests', '-', '-', '-']
+                        ]
+                      : payouts
+                          .map((p) => [
+                                '${p['requested_at'] ?? ''}'.split('T').first,
+                                money(p['amount']),
+                                '${p['status'] ?? 'PENDING'}',
+                                '${p['payout_ref'] ?? '-'}',
+                                p['paid_at'] == null
+                                    ? '-'
+                                    : '${p['paid_at']}'.split('T').first,
+                                '${p['admin_note'] ?? p['note'] ?? '-'}',
+                              ])
+                          .toList()),
+              pw.SizedBox(height: 12),
+              pw.Text(
+                  'NOTE: DEMO statement generated locally from SQLite. Amounts are simulated in INR; no real bank transfer occurred.',
+                  style: pw.TextStyle(
+                      color: PdfColors.red, fontWeight: pw.FontWeight.bold)),
+            ]));
+    return doc;
+  }
+
   static Future<pw.Document> simpleReport(
       String title, List<String> headers, List<List<String>> rows,
       {String note = 'DEMO report generated locally.'}) async {

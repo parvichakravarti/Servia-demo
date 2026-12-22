@@ -1,6 +1,252 @@
 import 'package:flutter/material.dart';
+import '../l10n/servia_localizations.dart';
 import '../theme/servia_theme.dart';
 import '../utils/formatters.dart';
+
+/// The Servia brand logo (teal + coral "S" mark on a transparent canvas).
+///
+/// Uses the bundled PNG asset so the app bar, login screen, splash and PDFs
+/// all share the same mark. Set [animate] for a one-shot entrance/float;
+/// motion is skipped automatically when animations are disabled.
+class ServiaLogo extends StatefulWidget {
+  final double size;
+  final bool animate;
+  final bool showPlate;
+
+  const ServiaLogo({
+    super.key,
+    this.size = 40,
+    this.animate = false,
+    this.showPlate = false,
+  });
+
+  @override
+  State<ServiaLogo> createState() => _ServiaLogoState();
+}
+
+class _ServiaLogoState extends State<ServiaLogo> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    Widget image = Image.asset(
+      'assets/images/servia_logo.png',
+      width: widget.size,
+      height: widget.size,
+      fit: BoxFit.contain,
+      semanticLabel: 'Servia logo',
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (context, error, stack) => Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [ServiaTheme.tealSoft, ServiaTheme.teal],
+          ),
+          borderRadius: BorderRadius.circular(widget.size * 0.28),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          'S',
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w900,
+            fontSize: widget.size * 0.52,
+          ),
+        ),
+      ),
+    );
+    if (widget.showPlate) {
+      image = Container(
+        padding: EdgeInsets.all(widget.size * 0.16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(widget.size * 0.3),
+          border: Border.all(color: const Color(0xFFE1F1EB)),
+          boxShadow: [
+            BoxShadow(
+              color: ServiaTheme.teal.withValues(alpha: 0.14),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: image,
+      );
+    }
+    Widget child = MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: AnimatedScale(
+        scale: disabled ? 1 : (_hover ? 1.06 : 1),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutBack,
+        child: image,
+      ),
+    );
+    if (widget.animate && !disabled) {
+      child = TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 620),
+        curve: Curves.easeOutBack,
+        builder: (context, t, c) => Opacity(
+          opacity: t.clamp(0, 1).toDouble(),
+          child: Transform.scale(scale: 0.72 + 0.28 * t, child: c),
+        ),
+        child: child,
+      );
+    }
+    return Semantics(label: 'Servia', image: true, child: child);
+  }
+}
+
+/// One-shot fade + slide reveal used to stagger list/card entrances.
+/// Settles immediately, so it is safe with `pumpAndSettle` and skipped when
+/// animations are disabled.
+class Reveal extends StatelessWidget {
+  final Widget child;
+  final int index;
+  final Duration duration;
+  final double offsetY;
+
+  const Reveal({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.duration = const Duration(milliseconds: 380),
+    this.offsetY = 14,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return child;
+    final delayMs = (index.clamp(0, 10)) * 45;
+    final total = Duration(milliseconds: duration.inMilliseconds + delayMs);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: total,
+      curve: Interval(
+        delayMs / total.inMilliseconds,
+        1,
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (context, t, c) => Opacity(
+        opacity: t.clamp(0, 1).toDouble(),
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * offsetY),
+          child: c,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Subtle press-down / hover scale feedback for tappable surfaces.
+class PressScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final double pressedScale;
+  final double hoverScale;
+  final BorderRadius? borderRadius;
+
+  const PressScale({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.pressedScale = 0.97,
+    this.hoverScale = 1.02,
+    this.borderRadius,
+  });
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _pressed = false;
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final scale = disabled
+        ? 1.0
+        : (_pressed
+            ? widget.pressedScale
+            : (_hovered ? widget.hoverScale : 1.0));
+    Widget child = AnimatedScale(
+      scale: scale,
+      duration: const Duration(milliseconds: 130),
+      curve: Curves.easeOut,
+      child: widget.child,
+    );
+    child = Listener(
+      onPointerDown: (_) => setState(() => _pressed = true),
+      onPointerUp: (_) => setState(() => _pressed = false),
+      onPointerCancel: (_) => setState(() => _pressed = false),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
+        child: child,
+      ),
+    );
+    if (widget.onTap != null) {
+      child = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: child,
+      );
+    }
+    return child;
+  }
+}
+
+/// Count-up text for numeric metric values (handles currency prefixes and
+/// commas). Non-numeric values are rendered as-is.
+class AnimatedCounterText extends StatelessWidget {
+  final String value;
+  final TextStyle? style;
+  final Duration duration;
+
+  const AnimatedCounterText(
+    this.value, {
+    super.key,
+    this.style,
+    this.duration = const Duration(milliseconds: 700),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final cleaned = value.replaceAll(',', '').replaceAll('₹', '').trim();
+    final target = double.tryParse(cleaned);
+    if (disabled || target == null || cleaned.isEmpty) {
+      return Text(value, style: style);
+    }
+    final prefix = value.trimLeft().startsWith('₹') ? '₹' : '';
+    final suffix = value.trimRight().endsWith('%') ? '%' : '';
+    final decimals = cleaned.contains('.') ? 2 : 0;
+    final grouped = value.replaceAll('₹', '').replaceAll('%', '').contains(',');
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: target),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) {
+        final raw = v.toStringAsFixed(decimals);
+        final formatted = grouped
+            ? raw.replaceAllMapped(
+                RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')
+            : raw;
+        return Text('$prefix$formatted$suffix', style: style);
+      },
+    );
+  }
+}
 
 /// A navigation destination used by [PortalScaffold].
 class PortalDestination {
@@ -32,7 +278,11 @@ Color statusColor(String status) {
     case 'PENDING':
     case 'REQUESTED':
     case 'OPEN':
+    case 'UNDER_REVIEW':
+    case 'SCHEDULED':
       return ServiaTheme.warning;
+    case 'PAUSED':
+    case 'SKIPPED':
     case 'CLOSED':
     case 'INACTIVE':
       return ServiaTheme.muted;
@@ -96,6 +346,7 @@ class PortalScaffold extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final desktop = width >= 1024;
     final tablet = width >= 640 && width < 1024;
+    final portalTitle = tr(context, '$roleLabel Portal');
     final body = _PortalAnimatedBody(index: selectedIndex, child: child);
 
     if (desktop) {
@@ -122,7 +373,7 @@ class PortalScaffold extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '$roleLabel Portal',
+                                portalTitle,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w900,
                                   fontSize: 16,
@@ -228,26 +479,33 @@ class PortalScaffold extends StatelessWidget {
               children: [
                 _BrandMark(roleLabel: roleLabel, size: 26),
                 const SizedBox(width: 8),
-                Text(
-                  '$roleLabel Portal',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 13,
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const Spacer(),
-                Flexible(
+                Expanded(
                   child: Text(
-                    userName,
+                    portalTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                      color: scheme.onSurface,
                     ),
                   ),
                 ),
+                if (width >= 400) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: Text(
+                      userName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -269,16 +527,16 @@ class PortalScaffold extends StatelessWidget {
             NavigationDestination(
               icon: Icon(d.icon),
               selectedIcon: Icon(d.icon),
-              label: d.label,
-              tooltip: d.label,
+              label: tr(context, d.label),
+              tooltip: tr(context, d.label),
             ),
           if (hasMore)
             NavigationDestination(
               icon:
                   Icon(moreSelected ? Icons.apps_rounded : Icons.apps_outlined),
               selectedIcon: const Icon(Icons.apps_rounded),
-              label: 'More',
-              tooltip: 'All sections',
+              label: tr(context, 'More'),
+              tooltip: tr(context, 'All sections'),
             ),
         ],
       ),
@@ -303,7 +561,7 @@ class PortalScaffold extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text(
-                  'All sections',
+                  tr(ctx, 'All sections'),
                   style: TextStyle(
                     fontWeight: FontWeight.w900,
                     fontSize: 17,
@@ -330,17 +588,6 @@ class PortalScaffold extends StatelessWidget {
     );
     if (index != null) onSelected(index);
   }
-
-  static IconData _roleIcon(String role) {
-    switch (role.toLowerCase()) {
-      case 'provider':
-        return Icons.engineering_rounded;
-      case 'admin':
-        return Icons.admin_panel_settings_rounded;
-      default:
-        return Icons.person_rounded;
-    }
-  }
 }
 
 class _BrandMark extends StatelessWidget {
@@ -350,19 +597,22 @@ class _BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [ServiaTheme.orangeSoft, ServiaTheme.orange],
+    return Tooltip(
+      message: 'Servia - $roleLabel portal',
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFEAF8F3), Color(0xFFD6F1E8)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(size * 0.3),
+          border: Border.all(color: const Color(0xFFCBE8DE)),
         ),
-        borderRadius: BorderRadius.circular(size * 0.3),
-      ),
-      child: Icon(
-        PortalScaffold._roleIcon(roleLabel),
-        color: Colors.white,
-        size: size * 0.55,
+        child: ServiaLogo(size: size * 0.82),
       ),
     );
   }
@@ -426,53 +676,55 @@ class _SideNavTile extends StatelessWidget {
               : const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
             gradient: selected
-                ? const LinearGradient(
-                    colors: [Color(0xFFFFE7D8), Color(0xFFFFF3EA)],
+                ? LinearGradient(
+                    colors: [
+                      scheme.primary.withValues(alpha: 0.16),
+                      scheme.primary.withValues(alpha: 0.06),
+                    ],
                   )
                 : null,
             color: selected ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: selected ? const Color(0xFFFFD2B5) : Colors.transparent,
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.32)
+                  : Colors.transparent,
             ),
           ),
           child: compact
               ? Icon(
                   destination.icon,
                   size: 21,
-                  color: selected
-                      ? const Color(0xFFB5451B)
-                      : scheme.onSurfaceVariant,
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
                 )
               : Row(
                   children: [
                     Icon(
                       destination.icon,
                       size: 20,
-                      color: selected
-                          ? const Color(0xFFB5451B)
-                          : scheme.onSurfaceVariant,
+                      color:
+                          selected ? scheme.primary : scheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        destination.label,
+                        tr(context, destination.label),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontWeight:
                               selected ? FontWeight.w900 : FontWeight.w600,
                           color: selected
-                              ? const Color(0xFF7C2D12)
-                              : scheme.onSurface,
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                     if (selected)
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
                         size: 18,
-                        color: Color(0xFFB5451B),
+                        color: scheme.primary,
                       ),
                   ],
                 ),
@@ -519,10 +771,10 @@ class PageHeader extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFE7D8),
+                  color: ServiaTheme.orangeSoftTint,
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(icon, color: const Color(0xFFB5451B), size: 22),
+                child: Icon(icon, color: ServiaTheme.teal, size: 22),
               ),
               const SizedBox(width: 12),
             ],
@@ -674,8 +926,9 @@ class StatCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
+            child: AnimatedCounterText(
               value,
+              key: ValueKey<String>(value),
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w900,
@@ -908,9 +1161,9 @@ class GradientHero extends StatelessWidget {
     required this.subtitle,
     required this.icon,
     this.colors = const [
-      Color(0xFF9A3412),
-      ServiaTheme.orange,
-      Color(0xFFFF9D6B),
+      Color(0xFF0B4F43),
+      ServiaTheme.teal,
+      Color(0xFF3FB394),
     ],
     this.child,
     this.actions = const [],
@@ -1030,7 +1283,7 @@ class _HeroButtonState extends State<HeroButton> {
         child: ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.white,
-            foregroundColor: const Color(0xFF8A3410),
+            foregroundColor: ServiaTheme.tealDeep,
             elevation: _hovered ? 6 : 0,
             shadowColor: Colors.black38,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1243,8 +1496,9 @@ class CountBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (count <= 0) return const SizedBox.shrink();
-    final c = color ?? ServiaTheme.orange;
-    return Container(
+    final c = color ?? ServiaTheme.coral;
+    final disabled = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: c,
@@ -1258,6 +1512,15 @@ class CountBadge extends StatelessWidget {
           fontSize: 11,
         ),
       ),
+    );
+    if (disabled) return badge;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey<int>(count),
+      tween: Tween(begin: 0.7, end: 1),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutBack,
+      builder: (context, t, child) => Transform.scale(scale: t, child: child),
+      child: badge,
     );
   }
 }

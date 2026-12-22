@@ -4,14 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/database/local/servia_database.dart';
 import '../../../../core/providers/data_providers.dart';
 import '../../../../core/providers/session_provider.dart';
 import '../../../../core/theme/servia_theme.dart';
+import '../../../../core/utils/export_helper.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/pdf_service.dart';
+import '../../../../core/widgets/growth_sheets.dart';
 import '../../../../core/widgets/servia_ui.dart';
 import '../../../../core/widgets/shared_sheets.dart';
 part 'admin_widgets_part.dart';
+part 'admin_growth_part.dart';
 
 const _adminDestinations = [
   PortalDestination('Dashboard', Icons.dashboard_rounded),
@@ -24,6 +28,10 @@ const _adminDestinations = [
   PortalDestination('Support', Icons.support_agent_rounded),
   PortalDestination('Safety & logs', Icons.security_rounded),
   PortalDestination('Settings', Icons.settings_rounded),
+  PortalDestination('Payouts', Icons.account_balance_wallet_rounded),
+  PortalDestination('Disputes', Icons.gavel_rounded),
+  PortalDestination('Demo studio', Icons.science_rounded),
+  PortalDestination('Ops & exports', Icons.insights_rounded),
 ];
 
 class AdminPortal extends ConsumerStatefulWidget {
@@ -115,8 +123,20 @@ class _AdminPortalState extends ConsumerState<AdminPortal> {
       case 8:
         page = _safetyLogsPage();
         break;
-      default:
+      case 9:
         page = const _AdminSettingsTab();
+        break;
+      case 10:
+        page = const _AdminPayoutsTab();
+        break;
+      case 11:
+        page = const _AdminDisputesTab();
+        break;
+      case 12:
+        page = const _AdminDemoStudioTab();
+        break;
+      default:
+        page = const _AdminOpsTab();
     }
     return PortalScaffold(
       roleLabel: 'Admin',
@@ -625,12 +645,12 @@ class _AdminPortalState extends ConsumerState<AdminPortal> {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFE7D8),
+                              color: ServiaTheme.orangeSoftTint,
                               borderRadius: BorderRadius.circular(11),
                             ),
                             child: const Icon(
                               Icons.home_repair_service_rounded,
-                              color: Color(0xFFB5451B),
+                              color: ServiaTheme.teal,
                               size: 19,
                             ),
                           ),
@@ -1019,6 +1039,17 @@ class _AdminPortalState extends ConsumerState<AdminPortal> {
                   ),
                 if (!closed)
                   OutlinedButton.icon(
+                    onPressed: () => showDispatchPreviewSheet(
+                      context,
+                      ref,
+                      booking: b,
+                      onChanged: () => setState(() {}),
+                    ),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                    label: const Text('Preview dispatch'),
+                  ),
+                if (!closed)
+                  OutlinedButton.icon(
                     onPressed: () => _adminCancelBooking(b),
                     icon: const Icon(Icons.cancel_outlined, size: 16),
                     label: const Text('Cancel'),
@@ -1375,12 +1406,12 @@ class _AdminPortalState extends ConsumerState<AdminPortal> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFE7D8),
+                  color: ServiaTheme.orangeSoftTint,
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
                   categoryIconFor('${c['icon'] ?? ''} ${c['name']}'),
-                  color: const Color(0xFFB5451B),
+                  color: ServiaTheme.teal,
                   size: 19,
                 ),
               ),
@@ -1451,12 +1482,12 @@ class _AdminPortalState extends ConsumerState<AdminPortal> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFE7D8),
+                  color: ServiaTheme.orangeSoftTint,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   categoryIconFor('${s['category_name']}'),
-                  color: const Color(0xFFB5451B),
+                  color: ServiaTheme.teal,
                   size: 21,
                 ),
               ),
@@ -2753,12 +2784,12 @@ class _AdminPortalState extends ConsumerState<AdminPortal> {
                 Container(
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFE7D8),
+                    color: ServiaTheme.orangeSoftTint,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
                     Icons.local_offer_rounded,
-                    color: Color(0xFFB5451B),
+                    color: ServiaTheme.teal,
                     size: 19,
                   ),
                 ),

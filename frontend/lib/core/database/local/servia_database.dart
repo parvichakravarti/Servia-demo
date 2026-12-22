@@ -8,6 +8,9 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+part 'servia_database_growth.dart';
+part 'servia_database_ops.dart';
+
 class ServiaDatabase {
   ServiaDatabase._();
   static final instance = ServiaDatabase._();
@@ -22,12 +25,13 @@ class ServiaDatabase {
         : p.join(await getDatabasesPath(), 'servia_local.db');
     return openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onConfigure: (d) async => d.execute('PRAGMA foreign_keys = ON'),
       onCreate: (d, v) async {
         await _createBase(d);
         await _runAssetMigration(d, 'assets/database/V2__servia_workflows.sql');
         await _runAssetMigration(d, 'assets/database/V3__servia_complete.sql');
+        await _runAssetMigration(d, 'assets/database/V4__servia_growth.sql');
         await _seed(d);
       },
       onUpgrade: (d, old, neu) async {
@@ -40,6 +44,10 @@ class ServiaDatabase {
           await _runAssetMigration(
               d, 'assets/database/V3__servia_complete.sql');
           await _seed(d);
+        }
+        if (old < 5) {
+          await _runAssetMigration(
+              d, 'assets/database/V4__servia_growth.sql');
         }
       },
     );
@@ -147,7 +155,23 @@ class ServiaDatabase {
       required String body,
       String type = 'general',
       String? data}) async {
-    await (await database).insert('notifications_v2', {
+    final db = await database;
+    // Respect per-user notification preferences for targeted notifications.
+    // Users without an explicit preference receive every type (default on).
+    if (userId != null) {
+      try {
+        final pref = await db.query('notification_preferences',
+            where: 'user_id = ? AND type = ?',
+            whereArgs: [userId, type],
+            limit: 1);
+        if (pref.isNotEmpty && (pref.first['enabled'] as num?)?.toInt() == 0) {
+          return;
+        }
+      } catch (_) {
+        // Preferences table may not exist on very old DBs mid-migration.
+      }
+    }
+    await db.insert('notifications_v2', {
       'id': newId(),
       'user_id': userId,
       'role': role,
@@ -158,6 +182,43 @@ class ServiaDatabase {
       'data': data,
       'created_at': _now(),
     });
+  }
+
+  Future<bool> _isAdmin(DatabaseExecutor db, int userId) async {
+    final rows = await db.query('users',
+        where: 'id = ? AND role = ? AND is_active = 1 AND is_blocked = 0',
+        whereArgs: [userId, 'admin'],
+        limit: 1);
+    return rows.isNotEmpty;
+  }
+
+  /// Adds a system event line to a booking's chat thread (created lazily).
+  /// Used for quotes, disputes and other milestone events.
+  Future<void> _addSystemChatMessage(String bookingId, String text) async {
+    try {
+      final db = await database;
+      final booking = await getBookingById(bookingId);
+      if (booking == null) return;
+      final customerId = (booking['customer_user_id'] as num?)?.toInt();
+      final providerId = (booking['provider_user_id'] as num?)?.toInt();
+      if (customerId == null || providerId == null) return;
+      final conv = await getOrCreateConversation(
+          bookingId: bookingId,
+          customerUserId: customerId,
+          providerUserId: providerId);
+      await db.insert('chat_messages', {
+        'id': newId(),
+        'conversation_id': conv['id'],
+        'sender_user_id': null,
+        'sender_role': 'system',
+        'message': text,
+        'message_type': 'system',
+        'is_read': 1,
+        'created_at': _now(),
+      });
+    } catch (_) {
+      // System chat lines are best-effort and must never break the workflow.
+    }
   }
 
   Future<void> _seed(Database d) async {
@@ -1145,44 +1206,48 @@ class ServiaDatabase {
           whereArgs: [bookingId],
           orderBy: 'created_at ASC');
 
-  // ---------- ASSIGNMENT ----------
+  // ---------- ASSIGNMENT (scored dispatch) ----------
+  /// Picks the best eligible provider for a booking using the dispatch score
+  /// (skill match, service area, simulated distance/ETA, rating, workload,
+  /// availability and schedule-clash penalty). Returns the chosen candidate
+  /// map or null when no approved + online provider is available.
   Future<Map<String, Object?>?> autoAssignProvider(String bookingId,
       {int? excludeProviderUserId}) async {
     final db = await database;
     final booking = await getBookingById(bookingId);
     if (booking == null) return null;
-    final providers = await db.rawQuery('''
-      SELECT u.id as user_id, u.full_name, p.rating, p.service_area, p.verification_status, p.is_available,
-        (SELECT COUNT(*) FROM bookings_v2 b WHERE b.provider_user_id = u.id AND b.status IN ('ASSIGNED','ACCEPTED','ARRIVED','IN_PROGRESS')) as workload
-      FROM users u JOIN provider_profiles p ON p.user_id = u.id
-      WHERE u.role='provider' AND u.is_active=1 AND u.is_blocked=0 AND p.verification_status='APPROVED' AND p.is_available=1
-        AND u.id != ?
-      ORDER BY workload ASC, p.rating DESC
-    ''', [excludeProviderUserId ?? -1]);
-    // prefer matching skill
+    final ranked = await _rankDispatchCandidates(bookingId,
+        excludeProviderUserId: excludeProviderUserId);
+    final candidates =
+        (ranked['candidates'] as List?)?.cast<Map<String, Object?>>() ??
+            const <Map<String, Object?>>[];
     Map<String, Object?>? chosen;
-    for (final p in providers) {
-      final skills = await db.query('provider_skills',
-          where: 'provider_user_id = ? AND (category = ? OR service_name = ?)',
-          whereArgs: [
-            p['user_id'],
-            booking['category_name'],
-            booking['service_name']
-          ]);
-      if (skills.isNotEmpty) {
-        chosen = p;
+    for (final c in candidates) {
+      if (c['eligible'] == true && c['excluded'] != true) {
+        chosen = c;
         break;
       }
     }
-    chosen ??= providers.isNotEmpty ? providers.first : null;
     if (chosen == null) return null;
+    final now = _now();
+    final timeoutMinutes = await getDispatchTimeoutMinutes();
+    final deadline = DateTime.now()
+        .add(Duration(minutes: timeoutMinutes))
+        .toIso8601String();
+    final score = (chosen['score'] as num?)?.toDouble() ?? 0;
+    final eta = (chosen['eta_minutes'] as num?)?.toInt();
+    final km = (chosen['distance_km'] as num?)?.toDouble();
+    final rating = (chosen['rating'] as num?)?.toDouble() ?? 0;
     await db.update(
         'bookings_v2',
         {
-          'provider_user_id': chosen['user_id'],
+          'provider_user_id': chosen['provider_user_id'],
           'provider_name': chosen['full_name'],
           'status': 'ASSIGNED',
-          'updated_at': _now()
+          'dispatch_score': score,
+          'dispatch_eta_minutes': eta,
+          'dispatch_distance_km': km,
+          'updated_at': now
         },
         where: 'id = ?',
         whereArgs: [bookingId]);
@@ -1191,31 +1256,39 @@ class ServiaDatabase {
     await db.insert('booking_assignments', {
       'id': newId(),
       'booking_id': bookingId,
-      'provider_user_id': chosen['user_id'],
+      'provider_user_id': chosen['provider_user_id'],
       'assignment_status': 'ASSIGNED',
-      'created_at': _now(),
-      'updated_at': _now()
+      'accept_deadline': deadline,
+      'score': score,
+      'eta_minutes': eta,
+      'created_at': now,
+      'updated_at': now
     });
     await db.insert('booking_status_history', {
       'id': newId(),
       'booking_id': bookingId,
       'status': 'ASSIGNED',
-      'note': 'Auto-assigned to ${chosen['full_name']}',
+      'note':
+          'Auto-assigned to ${chosen['full_name']} (match score ${score.toStringAsFixed(1)}, ETA $eta min)',
       'actor_role': 'system',
-      'created_at': _now()
+      'created_at': now
     });
+    await _audit(null, 'system', 'auto_assign', 'booking', bookingId,
+        'Assigned to provider ${chosen['provider_user_id']} (score $score, ETA $eta min)');
     await _notify(
-        userId: chosen['user_id'] as int?,
+        userId: chosen['provider_user_id'] as int?,
         role: 'provider',
         title: 'New job assigned',
-        body: '${booking['service_name']} • ${booking['scheduled_slot']}',
+        body:
+            '${booking['service_name']} • ${booking['scheduled_slot']} • Accept within $timeoutMinutes min',
         type: 'booking',
         data: bookingId);
     await _notify(
         userId: booking['customer_user_id'] as int?,
         role: 'customer',
         title: 'Provider assigned',
-        body: '${chosen['full_name']} has been assigned to your booking.',
+        body:
+            '${chosen['full_name']} (★ ${rating.toStringAsFixed(1)}, ~$eta min away) has been assigned to your booking.',
         type: 'booking',
         data: bookingId);
     return chosen;
@@ -1825,14 +1898,26 @@ class ServiaDatabase {
       {required String conversationId,
       required int senderUserId,
       required String senderRole,
-      required String message}) async {
+      required String message,
+      String? attachmentPath,
+      String messageType = 'text'}) async {
     final db = await database;
+    final clean = message.trim();
+    final attachment = (attachmentPath ?? '').trim();
+    final type = messageType == 'image' || attachment.isNotEmpty
+        ? 'image'
+        : (messageType == 'text' || messageType.isEmpty ? 'text' : messageType);
+    final body = clean.isNotEmpty
+        ? clean
+        : (type == 'image' ? 'Photo' : (type == 'system' ? 'Update' : ''));
     await db.insert('chat_messages', {
       'id': newId(),
       'conversation_id': conversationId,
       'sender_user_id': senderUserId,
       'sender_role': senderRole,
-      'message': message.trim(),
+      'message': body,
+      'message_type': type,
+      'attachment_path': attachment.isEmpty ? null : attachment,
       'is_read': 0,
       'created_at': _now()
     });
@@ -1844,14 +1929,15 @@ class ServiaDatabase {
       final providerId = (c['provider_user_id'] as num?)?.toInt();
       final otherId = senderRole == 'provider' ? customerId : providerId;
       final otherRole = senderRole == 'provider' ? 'customer' : 'provider';
+      final preview = type == 'image'
+          ? (clean.isEmpty ? '[Image]' : '[Image] $clean')
+          : (clean.length > 80 ? '${clean.substring(0, 80)}…' : clean);
       if (otherId != null && otherId != senderUserId) {
         await _notify(
             userId: otherId,
             role: otherRole,
-            title: 'New chat message',
-            body: message.trim().length > 80
-                ? '${message.trim().substring(0, 80)}…'
-                : message.trim(),
+            title: type == 'image' ? 'New photo in chat' : 'New chat message',
+            body: preview,
             type: 'chat',
             data: '${c['booking_id']}');
       }
@@ -1860,14 +1946,13 @@ class ServiaDatabase {
 
   Future<List<Map<String, Object?>>> getChatMessages(
           String conversationId) async =>
-      (await database).query('chat_messages',
-          where: 'conversation_id = ?',
-          whereArgs: [conversationId],
-          orderBy: 'created_at ASC');
+      (await database).rawQuery(
+          'SELECT * FROM chat_messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC',
+          [conversationId]);
   Future<void> markChatRead(String conversationId, int readerUserId) async {
     await (await database).rawUpdate(
-        'UPDATE chat_messages SET is_read = 1 WHERE conversation_id = ? AND sender_user_id != ?',
-        [conversationId, readerUserId]);
+        'UPDATE chat_messages SET is_read = 1, read_at = COALESCE(read_at, ?) WHERE conversation_id = ? AND sender_user_id IS NOT NULL AND sender_user_id != ? AND is_read = 0',
+        [_now(), conversationId, readerUserId]);
   }
 
   Future<List<Map<String, Object?>>> getConversationsForUser(int userId) async {
@@ -2319,32 +2404,8 @@ class ServiaDatabase {
   // ---------- EXPORT / BACKUP ----------
   Future<Map<String, dynamic>> exportData() async {
     final db = await database;
-    final tables = [
-      'users',
-      'customers',
-      'addresses',
-      'service_categories',
-      'services',
-      'bookings_v2',
-      'booking_status_history',
-      'demo_payments',
-      'demo_refunds',
-      'reviews_v2',
-      'support_tickets',
-      'support_messages',
-      'coupons_v2',
-      'notifications_v2',
-      'provider_profiles',
-      'provider_earnings',
-      'sos_reports',
-      'audit_logs_v2',
-      'memberships',
-      'amc_subscriptions',
-      'referrals',
-      'loyalty_points'
-    ];
     final out = <String, dynamic>{};
-    for (final t in tables) {
+    for (final t in ServiaOpsDatabase.backupTables) {
       try {
         out[t] = await db.query(t);
       } catch (_) {
@@ -2352,6 +2413,8 @@ class ServiaDatabase {
       }
     }
     out['exported_at'] = _now();
+    out['export_version'] = 4;
+    out['app'] = 'Servia';
     return out;
   }
 
@@ -2516,6 +2579,7 @@ class ServiaDatabase {
     await _createBase(db);
     await _runAssetMigration(db, 'assets/database/V2__servia_workflows.sql');
     await _runAssetMigration(db, 'assets/database/V3__servia_complete.sql');
+    await _runAssetMigration(db, 'assets/database/V4__servia_growth.sql');
     await _seed(db);
   }
 

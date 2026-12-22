@@ -382,10 +382,10 @@ class _AdminSettingsTabState extends ConsumerState<_AdminSettingsTab> {
             Container(
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFE7D8),
+                color: ServiaTheme.orangeSoftTint,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: const Color(0xFFB5451B), size: 19),
+              child: Icon(icon, color: ServiaTheme.teal, size: 19),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -575,7 +575,7 @@ class _AdminSettingsTabState extends ConsumerState<_AdminSettingsTab> {
               ),
               const SizedBox(height: 8),
               Text(
-                'The JSON backup includes local demo data (including salted password hashes). Keep it private. Restore/import is not available in this offline demo build.',
+                'The JSON backup includes local demo data (including salted password hashes). Keep it private. To restore a backup, validate it and import with merge or wipe-and-replace in Demo studio.',
                 style:
                     TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
               ),

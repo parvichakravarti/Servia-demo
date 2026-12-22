@@ -1,9 +1,14 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../providers/data_providers.dart';
 import '../providers/session_provider.dart';
 import '../utils/formatters.dart';
+import 'growth_sheets.dart';
 import 'servia_ui.dart';
 part 'chat_panel_part.dart';
 part 'support_panel_part.dart';
@@ -206,23 +211,8 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel> {
     _future = _load();
   }
 
-  IconData _iconFor(String type) {
-    switch (type) {
-      case 'booking':
-        return Icons.event_available_rounded;
-      case 'chat':
-        return Icons.chat_bubble_outline_rounded;
-      case 'refund':
-      case 'payment':
-        return Icons.currency_rupee_rounded;
-      case 'support':
-        return Icons.support_agent_rounded;
-      case 'kyc':
-        return Icons.verified_user_outlined;
-      default:
-        return Icons.notifications_none_rounded;
-    }
-  }
+  IconData _iconFor(String type) =>
+      kNotificationTypeIcons[type] ?? Icons.notifications_none_rounded;
 
   @override
   Widget build(BuildContext context) {
@@ -240,7 +230,13 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                 ),
               ),
-              TextButton(
+              IconButton(
+                tooltip: 'Notification preferences',
+                onPressed: () => showNotificationPreferencesSheet(context, ref),
+                icon: const Icon(Icons.tune_rounded),
+              ),
+              IconButton(
+                tooltip: 'Mark all read',
                 onPressed: () async {
                   final s = ref.read(sessionProvider);
                   if (s.userId == null) return;
@@ -250,7 +246,7 @@ class _NotificationsPanelState extends ConsumerState<NotificationsPanel> {
                   ref.invalidate(notificationsProvider);
                   if (mounted) setState(() => _future = _load());
                 },
-                child: const Text('Mark all read'),
+                icon: const Icon(Icons.done_all_rounded),
               ),
             ],
           ),
@@ -612,6 +608,29 @@ Future<void> showChatSheet(
       child: SizedBox(
         height: MediaQuery.sizeOf(ctx).height * 0.8,
         child: ChatPanel(booking: booking, asCustomer: asCustomer),
+      ),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Support panel sheet
+// ---------------------------------------------------------------------------
+
+Future<void> showSupportSheet(
+  BuildContext context, {
+  required String role,
+  int? userId,
+}) {
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(ctx).height * 0.82,
+        child: SupportPanel(role: role, userId: userId),
       ),
     ),
   );

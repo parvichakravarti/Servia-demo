@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../app/servia_app.dart';
+import '../../../../core/l10n/servia_localizations.dart';
 import '../../../../core/providers/session_provider.dart';
+import '../../../../core/providers/settings_provider.dart';
 import '../../../../core/theme/servia_theme.dart';
 import '../../../../core/validation/validators.dart';
+import '../../../../core/widgets/servia_ui.dart';
 
 /// Login / registration screen with three separate role-based login tabs:
 /// Customer, Provider and Admin. Accounts are never pre-seeded; every user
@@ -171,265 +175,539 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  Future<void> _toggleTheme() async {
+    final m = ref.read(themeModeProvider);
+    final next = m == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    ref.read(themeModeProvider.notifier).state = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        'servia_theme', next == ThemeMode.dark ? 'dark' : 'light');
+  }
+
+  Future<void> _openPreferences() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => const _LoginPreferencesSheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final settings = ref.watch(settingsProvider);
+    final mode = ref.watch(themeModeProvider);
     final isAdmin = _role == 'admin';
+    final roleLabel = tr(context, _roleLabel);
+    final formTitle = _createMode
+        ? (isAdmin
+            ? tr(context, 'Create first administrator')
+            : tr(context, 'Create $_roleLabel account'))
+        : tr(context, '$_roleLabel login');
+    final submitLabel = _createMode
+        ? (isAdmin
+            ? tr(context, 'Create administrator account')
+            : trArgs(context, 'Create {role} account', {'role': roleLabel}))
+        : trArgs(context, 'Log in as {role}', {'role': roleLabel});
+    final toggleLabel = _createMode
+        ? tr(context, 'Already have an account? Log in')
+        : (isAdmin
+            ? tr(
+                context, 'No administrator yet? Create the first admin account')
+            : trArgs(context, 'New to Servia? Create {role} account',
+                {'role': roleLabel}));
+    final compact = MediaQuery.sizeOf(context).width < 380;
+
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                              colors: [Color(0xFFFF9A62), ServiaTheme.orange]),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Icon(Icons.home_repair_service_rounded,
-                            color: Colors.white, size: 34),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      'Welcome to Servia',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w900, color: ServiaTheme.deep),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Choose your portal and log in. New here? Create your account first.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: ServiaTheme.muted, fontSize: 12),
-                    ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: _roles
-                          .map(
-                            (r) => ChoiceChip(
-                              avatar: Icon(r.icon, size: 18),
-                              label: Text(r.label),
-                              selected: _role == r.value,
-                              onSelected:
-                                  _busy ? null : (_) => _selectRole(r.value),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                    const SizedBox(height: 16),
-                    Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  _roles
-                                      .firstWhere((r) => r.value == _role)
-                                      .icon,
-                                  color: ServiaTheme.orange,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    _createMode
-                                        ? (isAdmin
-                                            ? 'Create first administrator'
-                                            : 'Create $_roleLabel account')
-                                        : '$_roleLabel login',
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                            fontWeight: FontWeight.w900,
-                                            color: ServiaTheme.deep),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _createMode
-                                  ? 'Fill in your details. After creating the account you can log in right away.'
-                                  : switch (_role) {
-                                      'admin' =>
-                                        'Sign in to the Admin portal with your administrator credentials.',
-                                      'provider' =>
-                                        'Sign in to manage your jobs, schedule and payouts.',
-                                      _ =>
-                                        'Sign in to book and manage home services.',
-                                    },
-                              style: const TextStyle(
-                                  color: ServiaTheme.muted, fontSize: 12),
-                            ),
-                            const SizedBox(height: 14),
-                            if (_createMode) ...[
-                              TextFormField(
-                                controller: _name,
-                                textCapitalization: TextCapitalization.words,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                    labelText: 'Full name',
-                                    prefixIcon: Icon(Icons.person_outline)),
-                                validator: Validators.fullName,
-                              ),
-                              const SizedBox(height: 10),
-                              TextFormField(
-                                controller: _username,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                    labelText: 'Username',
-                                    prefixIcon: Icon(Icons.alternate_email)),
-                                validator: _validateUsername,
-                              ),
-                              const SizedBox(height: 10),
-                              TextFormField(
-                                controller: _phone,
-                                keyboardType: TextInputType.phone,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                    labelText: 'Phone number',
-                                    prefixIcon: Icon(Icons.phone_outlined)),
-                                validator: _validatePhone,
-                              ),
-                              const SizedBox(height: 10),
-                              TextFormField(
-                                controller: _email,
-                                keyboardType: TextInputType.emailAddress,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                    labelText: 'Email (optional)',
-                                    prefixIcon: Icon(Icons.email_outlined)),
-                                validator: _validateEmail,
-                              ),
-                            ] else
-                              TextFormField(
-                                controller: _username,
-                                textInputAction: TextInputAction.next,
-                                decoration: InputDecoration(
-                                  labelText: isAdmin
-                                      ? 'Admin username or phone'
-                                      : 'Username or phone',
-                                  prefixIcon: const Icon(Icons.person_outline),
-                                ),
-                                validator: Validators.loginIdentifier,
-                              ),
-                            const SizedBox(height: 10),
-                            TextFormField(
-                              controller: _password,
-                              obscureText: _hidePassword,
-                              textInputAction: _createMode
-                                  ? TextInputAction.next
-                                  : TextInputAction.done,
-                              onFieldSubmitted: (_) {
-                                if (!_busy) _submit();
-                              },
-                              decoration: InputDecoration(
-                                labelText: 'Password',
-                                prefixIcon: const Icon(Icons.lock_outline),
-                                suffixIcon: IconButton(
-                                  tooltip: _hidePassword
-                                      ? 'Show password'
-                                      : 'Hide password',
-                                  onPressed: () => setState(
-                                      () => _hidePassword = !_hidePassword),
-                                  icon: Icon(_hidePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined),
-                                ),
-                              ),
-                              validator: _validatePassword,
-                            ),
-                            if (_createMode) ...[
-                              const SizedBox(height: 10),
-                              TextFormField(
-                                controller: _confirm,
-                                obscureText: true,
-                                decoration: const InputDecoration(
-                                    labelText: 'Confirm password',
-                                    prefixIcon:
-                                        Icon(Icons.lock_reset_outlined)),
-                                validator: (v) => v != _password.text
-                                    ? 'Passwords do not match'
-                                    : null,
-                              ),
-                            ],
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              height: 50,
-                              child: ElevatedButton(
-                                onPressed: _busy ? null : _submit,
-                                child: _busy
-                                    ? const SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white))
-                                    : Text(
-                                        _createMode
-                                            ? (isAdmin
-                                                ? 'Create administrator account'
-                                                : 'Create $_roleLabel account')
-                                            : 'Log in as $_roleLabel',
-                                      ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            if (_canCreate)
-                              TextButton(
-                                onPressed: _busy ? null : _toggleCreateMode,
-                                child: Text(
-                                  _createMode
-                                      ? 'Already have an account? Log in'
-                                      : (isAdmin
-                                          ? 'No administrator yet? Create the first admin account'
-                                          : 'New to Servia? Create $_roleLabel account'),
-                                ),
-                              )
-                            else if (isAdmin)
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                    color: const Color(0xFFFFF6EE),
-                                    borderRadius: BorderRadius.circular(10)),
-                                child: const Text(
-                                  'An administrator account already exists. Admin accounts cannot be self-registered. Ask an existing administrator to create your account from the Admin portal.',
-                                  style: TextStyle(
-                                      fontSize: 12, color: ServiaTheme.muted),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'Local-only app: data is stored in SQLite on this device. No real payments or external backend are used.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: ServiaTheme.muted),
-                    ),
-                  ],
+      body: Stack(
+        children: [
+          // Soft brand backdrop blobs (decorative, non-interactive).
+          Positioned(
+            top: -110,
+            right: -90,
+            child: IgnorePointer(
+              child: Container(
+                width: 260,
+                height: 260,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      ServiaTheme.tealSoft.withValues(alpha: 0.22),
+                      ServiaTheme.tealSoft.withValues(alpha: 0),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
+          Positioned(
+            bottom: -120,
+            left: -100,
+            child: IgnorePointer(
+              child: Container(
+                width: 280,
+                height: 280,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      ServiaTheme.coral.withValues(alpha: 0.14),
+                      ServiaTheme.coral.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                  compact ? 16 : 24, 56, compact ? 16 : 24, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: ServiaLogo(
+                            size: compact ? 64 : 76,
+                            animate: true,
+                            showPlate: true,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Reveal(
+                          index: 1,
+                          child: Text(
+                            tr(context, 'Welcome to Servia'),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w900,
+                              color: scheme.onSurface,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Reveal(
+                          index: 2,
+                          child: Text(
+                            tr(
+                              context,
+                              'Choose your portal and log in. New here? Create your account first.',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Reveal(
+                          index: 3,
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: _roles
+                                .map(
+                                  (r) => ChoiceChip(
+                                    avatar: Icon(r.icon, size: 18),
+                                    label: Text(tr(context, r.label)),
+                                    selected: _role == r.value,
+                                    onSelected: _busy
+                                        ? null
+                                        : (_) => _selectRole(r.value),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Reveal(
+                          index: 4,
+                          offsetY: 20,
+                          child: Card(
+                            margin: EdgeInsets.zero,
+                            child: Padding(
+                              padding: const EdgeInsets.all(18),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(8),
+                                        decoration: BoxDecoration(
+                                          color: scheme.primary
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Icon(
+                                          _roles
+                                              .firstWhere(
+                                                  (r) => r.value == _role)
+                                              .icon,
+                                          color: scheme.primary,
+                                          size: 20,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          formTitle,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                            fontWeight: FontWeight.w900,
+                                            color: scheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _createMode
+                                        ? 'Fill in your details. After creating the account you can log in right away.'
+                                        : switch (_role) {
+                                            'admin' =>
+                                              'Sign in to the Admin portal with your administrator credentials.',
+                                            'provider' =>
+                                              'Sign in to manage your jobs, schedule and payouts.',
+                                            _ =>
+                                              'Sign in to book and manage home services.',
+                                          },
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                      fontSize: 12.5,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  if (_createMode) ...[
+                                    TextFormField(
+                                      controller: _name,
+                                      textCapitalization:
+                                          TextCapitalization.words,
+                                      textInputAction: TextInputAction.next,
+                                      decoration: InputDecoration(
+                                          labelText: tr(context, 'Full name'),
+                                          prefixIcon:
+                                              const Icon(Icons.person_outline)),
+                                      validator: Validators.fullName,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    TextFormField(
+                                      controller: _username,
+                                      textInputAction: TextInputAction.next,
+                                      decoration: InputDecoration(
+                                          labelText: tr(context, 'Username'),
+                                          prefixIcon: const Icon(
+                                              Icons.alternate_email)),
+                                      validator: _validateUsername,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    TextFormField(
+                                      controller: _phone,
+                                      keyboardType: TextInputType.phone,
+                                      textInputAction: TextInputAction.next,
+                                      decoration: InputDecoration(
+                                          labelText:
+                                              tr(context, 'Phone number'),
+                                          prefixIcon:
+                                              const Icon(Icons.phone_outlined)),
+                                      validator: _validatePhone,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    TextFormField(
+                                      controller: _email,
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
+                                      decoration: InputDecoration(
+                                          labelText:
+                                              tr(context, 'Email (optional)'),
+                                          prefixIcon:
+                                              const Icon(Icons.email_outlined)),
+                                      validator: _validateEmail,
+                                    ),
+                                  ] else
+                                    TextFormField(
+                                      controller: _username,
+                                      textInputAction: TextInputAction.next,
+                                      decoration: InputDecoration(
+                                        labelText: tr(
+                                          context,
+                                          isAdmin
+                                              ? 'Admin username or phone'
+                                              : 'Username or phone',
+                                        ),
+                                        prefixIcon:
+                                            const Icon(Icons.person_outline),
+                                      ),
+                                      validator: Validators.loginIdentifier,
+                                    ),
+                                  const SizedBox(height: 10),
+                                  TextFormField(
+                                    controller: _password,
+                                    obscureText: _hidePassword,
+                                    textInputAction: _createMode
+                                        ? TextInputAction.next
+                                        : TextInputAction.done,
+                                    onFieldSubmitted: (_) {
+                                      if (!_busy) _submit();
+                                    },
+                                    decoration: InputDecoration(
+                                      labelText: tr(context, 'Password'),
+                                      prefixIcon:
+                                          const Icon(Icons.lock_outline),
+                                      suffixIcon: IconButton(
+                                        tooltip: tr(
+                                          context,
+                                          _hidePassword
+                                              ? 'Show password'
+                                              : 'Hide password',
+                                        ),
+                                        onPressed: () => setState(() =>
+                                            _hidePassword = !_hidePassword),
+                                        icon: Icon(_hidePassword
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined),
+                                      ),
+                                    ),
+                                    validator: _validatePassword,
+                                  ),
+                                  if (_createMode) ...[
+                                    const SizedBox(height: 10),
+                                    TextFormField(
+                                      controller: _confirm,
+                                      obscureText: true,
+                                      decoration: InputDecoration(
+                                          labelText:
+                                              tr(context, 'Confirm password'),
+                                          prefixIcon: const Icon(
+                                              Icons.lock_reset_outlined)),
+                                      validator: (v) => v != _password.text
+                                          ? 'Passwords do not match'
+                                          : null,
+                                    ),
+                                  ],
+                                  const SizedBox(height: 16),
+                                  SizedBox(
+                                    height: 50,
+                                    child: ElevatedButton(
+                                      onPressed: _busy ? null : _submit,
+                                      child: _busy
+                                          ? const SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white))
+                                          : Text(submitLabel),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  if (_canCreate)
+                                    TextButton(
+                                      onPressed:
+                                          _busy ? null : _toggleCreateMode,
+                                      child: Text(
+                                        toggleLabel,
+                                      ),
+                                    )
+                                  else if (isAdmin)
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                          color: scheme.surfaceContainerHigh,
+                                          borderRadius:
+                                              BorderRadius.circular(10)),
+                                      child: Text(
+                                        'An administrator account already exists. Admin accounts cannot be self-registered. Ask an existing administrator to create your account from the Admin portal.',
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: scheme.onSurfaceVariant),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Local-only app: data is stored in SQLite on this device. No real payments or external backend are used.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 11, color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Top-right utility controls (language, appearance).
+          Positioned(
+            top: 6,
+            right: 8,
+            child: SafeArea(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    button: true,
+                    label: tr(context, 'Language'),
+                    child: Tooltip(
+                      message: tr(context, 'Language'),
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        onPressed: () async {
+                          await ref.read(settingsProvider.notifier).setLocale(
+                              settings.isHindi
+                                  ? const Locale('en')
+                                  : const Locale('hi'));
+                        },
+                        icon: const Icon(Icons.translate_rounded, size: 18),
+                        label: Text(
+                          settings.isHindi ? 'EN' : 'हिंदी',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Tooltip(
+                    message: tr(context, 'Language & accessibility'),
+                    child: IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _openPreferences,
+                      icon: const Icon(Icons.tune_rounded, size: 20),
+                    ),
+                  ),
+                  Tooltip(
+                    message: tr(context, 'Toggle theme'),
+                    child: IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _toggleTheme,
+                      icon: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: Icon(
+                          mode == ThemeMode.dark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_outlined,
+                          key: ValueKey<bool>(mode == ThemeMode.dark),
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoginPreferencesSheet extends ConsumerWidget {
+  const _LoginPreferencesSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final ctrl = ref.read(settingsProvider.notifier);
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              tr(context, 'Language & accessibility'),
+              style: TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 17,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              tr(context, 'Choose your language'),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: Text(tr(context, 'English')),
+                  selected: !settings.isHindi,
+                  onSelected: (_) => ctrl.setLocale(const Locale('en')),
+                ),
+                ChoiceChip(
+                  label: Text(tr(context, 'Hindi')),
+                  selected: settings.isHindi,
+                  onSelected: (_) => ctrl.setLocale(const Locale('hi')),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              tr(context, 'Text size'),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Slider(
+                    value: settings.textScale,
+                    min: 0.9,
+                    max: 1.35,
+                    divisions: 9,
+                    label: '${(settings.textScale * 100).round()}%',
+                    onChanged: (v) => ctrl.setTextScale(v),
+                  ),
+                ),
+                SizedBox(
+                  width: 46,
+                  child: Text(
+                    '${(settings.textScale * 100).round()}%',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.motion_photos_off_rounded),
+              title: Text(tr(context, 'Reduce motion')),
+              subtitle: Text(
+                tr(context, 'Minimise animations across the app'),
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              ),
+              value: settings.reduceMotion,
+              onChanged: (v) => ctrl.setReduceMotion(v),
+            ),
+          ],
         ),
       ),
     );
