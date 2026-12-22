@@ -35,6 +35,16 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Verify Flutter web base href
+        working-directory: frontend
+        run: |
+          echo "Checking web/index.html..."
+          grep -n 'FLUTTER_BASE_HREF' web/index.html
+          if ! grep -Fq '<base href="$FLUTTER_BASE_HREF">' web/index.html; then
+            echo "ERROR: Required Flutter base href placeholder is missing."
+            exit 1
+          fi
+
       - name: Install dependencies
         working-directory: frontend
         run: flutter pub get
@@ -45,9 +55,14 @@ jobs:
 
       - name: Build Flutter Web
         working-directory: frontend
+        run: flutter build web --release --base-href "/Servia-demo/"
+
+      - name: Verify build output
         run: |
-          flutter build web --release \
-            --base-href /Servia-demo/
+          test -f frontend/build/web/index.html
+          test -f frontend/build/web/sqlite3.wasm
+          test -f frontend/build/web/sqflite_sw.js
+          echo "Flutter web build verified."
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -58,6 +73,7 @@ jobs:
     name: Deploy to GitHub Pages
     needs: build
     runs-on: ubuntu-latest
+
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
