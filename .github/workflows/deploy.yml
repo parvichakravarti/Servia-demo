@@ -35,50 +35,75 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Verify Flutter web base href
-        working-directory: frontend
+      - name: Verify project structure
         run: |
-          echo "Checking web/index.html..."
-          grep -n 'FLUTTER_BASE_HREF' web/index.html
+          echo "Repository root:"
+          pwd
+          echo "Checking Flutter project:"
+          test -f frontend/pubspec.yaml
+          test -f frontend/web/index.html
+          echo "Project files found."
+
+      - name: Verify Flutter base href
+        working-directory: frontend
+        shell: bash
+        run: |
+          echo "========== web/index.html =========="
+          cat web/index.html
+          echo "===================================="
+
           if ! grep -Fq '<base href="$FLUTTER_BASE_HREF">' web/index.html; then
-            echo "ERROR: Required Flutter base href placeholder is missing."
+            echo "ERROR: Flutter base href placeholder is missing."
             exit 1
           fi
+
+          echo "Flutter base href placeholder found."
 
       - name: Install dependencies
         working-directory: frontend
         run: flutter pub get
 
-      - name: Run tests
+      - name: Run Flutter tests
         working-directory: frontend
         run: flutter test
 
       - name: Build Flutter Web
         working-directory: frontend
-        run: flutter build web --release --base-href "/Servia-demo/"
+        shell: bash
+        run: |
+          flutter build web \
+            --release \
+            --base-href "/Servia-demo/"
 
       - name: Verify build output
         run: |
+          echo "Checking generated website files..."
+
           test -f frontend/build/web/index.html
+          test -f frontend/build/web/flutter_bootstrap.js
           test -f frontend/build/web/sqlite3.wasm
           test -f frontend/build/web/sqflite_sw.js
-          echo "Flutter web build verified."
 
-      - name: Upload Pages artifact
+          echo "All required web files are present."
+
+          echo "Generated base href:"
+          grep -n '<base href=' frontend/build/web/index.html
+
+      - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/build/web
 
   deploy:
     name: Deploy to GitHub Pages
-    needs: build
     runs-on: ubuntu-latest
+    needs: build
 
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Deploy
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
